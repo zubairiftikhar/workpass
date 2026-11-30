@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'463fbf0bf0e2ad71ba5013cefff17dc0c4919d7c77f78a456609f02c570ae434'>;
+  StorageHashBase<'01e8393304575ef68e952cc7b685f0264f7fec87e951938a36868b4cecf68008'>;
 export type ExecutionHash =
   ExecutionHashBase<'dd70b067ad048f9b46c669431b9614e45284ded4fc5cfb6d591a8f8726c4257f'>;
 export type ProfileHash =
@@ -327,6 +327,7 @@ export namespace Models {
   };
   export type public_Permit = {
     beneficiaryOrganizationId: FieldOutputTypes['public']['Permit']['beneficiaryOrganizationId'];
+    contractSummary: FieldOutputTypes['public']['Permit']['contractSummary'];
     createdAt: FieldOutputTypes['public']['Permit']['createdAt'];
     employeeId: FieldOutputTypes['public']['Permit']['employeeId'];
     expiryDate: FieldOutputTypes['public']['Permit']['expiryDate'];
@@ -338,6 +339,7 @@ export namespace Models {
     qrToken: FieldOutputTypes['public']['Permit']['qrToken'];
     startDate: FieldOutputTypes['public']['Permit']['startDate'];
     updatedAt: FieldOutputTypes['public']['Permit']['updatedAt'];
+    workLocations: FieldOutputTypes['public']['Permit']['workLocations'];
     beneficiary: public_Organization;
     employee: public_Employee;
     provider: public_Organization;
@@ -490,6 +492,12 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly many: false;
                 };
+                readonly contractSummary: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly createdAt: {
                   readonly dataType: 'pg/timestamptz';
                   readonly codecId: 'pg/timestamptz-date@1';
@@ -564,6 +572,12 @@ type ContractBase = Omit<
                   readonly codecId: 'pg/timestamptz-date@1';
                   readonly nullable: false;
                   readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly workLocations: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
                   readonly many: false;
                 };
               };
@@ -840,6 +854,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
+              readonly contractSummary: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly createdAt: {
                 readonly nullable: false;
                 readonly type: {
@@ -904,6 +922,10 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 3 };
                 };
               };
+              readonly workLocations: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
             };
             readonly relations: {
               readonly beneficiary: {
@@ -950,6 +972,7 @@ type ContractBase = Omit<
                 readonly beneficiaryOrganizationId: {
                   readonly column: 'beneficiaryOrganizationId';
                 };
+                readonly contractSummary: { readonly column: 'contractSummary' };
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly employeeId: { readonly column: 'employeeId' };
                 readonly expiryDate: { readonly column: 'expiryDate' };
@@ -961,6 +984,7 @@ type ContractBase = Omit<
                 readonly qrToken: { readonly column: 'qrToken' };
                 readonly startDate: { readonly column: 'startDate' };
                 readonly updatedAt: { readonly column: 'updatedAt' };
+                readonly workLocations: { readonly column: 'workLocations' };
               };
             };
           };

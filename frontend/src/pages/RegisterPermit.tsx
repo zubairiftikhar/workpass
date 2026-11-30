@@ -27,6 +27,10 @@ interface FormData {
   issueDate: string;
   startDate: string;
   expiryDate: string;
+
+  // Additional permit information
+  contractSummary: string;
+  workLocations: string;
 }
 
 const initialForm: FormData = {
@@ -41,6 +45,9 @@ const initialForm: FormData = {
   issueDate: new Date().toLocaleDateString('en-CA'),
   startDate: '',
   expiryDate: '',
+
+  contractSummary: '',
+  workLocations: '',
 };
 
 interface CreatedPermit {
@@ -52,20 +59,35 @@ export default function RegisterPermit() {
   const [form, setForm] = useState<FormData>(initialForm);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [createdPermit, setCreatedPermit] = useState<CreatedPermit | null>(null);
+  const [createdPermit, setCreatedPermit] =
+    useState<CreatedPermit | null>(null);
   const [pdfLoading, setPdfLoading] = useState(false);
 
   function updateField(field: keyof FormData, value: string) {
-    setForm((current) => ({ ...current, [field]: value }));
+    setForm((current) => ({
+      ...current,
+      [field]: value,
+    }));
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
     setError('');
     setCreatedPermit(null);
 
     if (form.expiryDate < form.startDate) {
       setError('Expiry date cannot be before the start date.');
+      return;
+    }
+
+    if (!form.contractSummary.trim()) {
+      setError('Please enter the contract summary.');
+      return;
+    }
+
+    if (!form.workLocations.trim()) {
+      setError('Please enter the work locations.');
       return;
     }
 
@@ -79,23 +101,31 @@ export default function RegisterPermit() {
           nationality: form.nationality.trim(),
           occupation: form.occupation.trim(),
         },
+
         provider: {
           name: form.providerName.trim(),
           establishmentNo: form.providerEstablishmentNo.trim(),
         },
+
         beneficiary: {
           name: form.beneficiaryName.trim(),
           establishmentNo: form.beneficiaryEstablishmentNo.trim(),
         },
+
         issueDate: form.issueDate,
         startDate: form.startDate,
         expiryDate: form.expiryDate,
+
+        // Additional permit information
+        contractSummary: form.contractSummary.trim(),
+        workLocations: form.workLocations.trim(),
       });
 
       setCreatedPermit({
         id: response.data.permit.id,
         permitNumber: response.data.permit.permitNumber,
       });
+
     } catch (err) {
       if (axios.isAxiosError(err)) {
         setError(
@@ -130,9 +160,15 @@ export default function RegisterPermit() {
       link.download = `${createdPermit.permitNumber}.pdf`;
       link.click();
 
-      window.setTimeout(() => window.URL.revokeObjectURL(url), 60000);
+      window.setTimeout(
+        () => window.URL.revokeObjectURL(url),
+        60000
+      );
+
     } catch {
-      setError('Permit was created, but PDF download failed. You can find it in Search Permits.');
+      setError(
+        'Permit was created, but PDF download failed. You can find it in Search Permits.'
+      );
     } finally {
       setPdfLoading(false);
     }
@@ -146,6 +182,7 @@ export default function RegisterPermit() {
 
   return (
     <div className="dashboard-page">
+
       <header className="dashboard-header">
         <Link to="/" className="dashboard-logo">
           <FilePlus2 size={28} />
@@ -159,16 +196,23 @@ export default function RegisterPermit() {
       </header>
 
       <main className="dashboard-content register-content">
+
         <span className="eyebrow">PERMIT MANAGEMENT</span>
+
         <h1>Register New Permit</h1>
+
         <p className="dashboard-description">
           Enter the employee and organization details to create a new permit.
         </p>
 
         {createdPermit ? (
+
           <section className="registration-success">
+
             <CheckCircle2 size={45} />
+
             <h2>Permit registered successfully!</h2>
+
             <p>Your new permit has been saved.</p>
 
             <div className="created-reference">
@@ -184,26 +228,40 @@ export default function RegisterPermit() {
               {pdfLoading
                 ? <LoaderCircle className="spin" size={18} />
                 : <Download size={18} />}
+
               Download Permit PDF
             </button>
 
             <div className="success-links">
               <Link to="/search">Search permits</Link>
-              <button onClick={resetForm}>Register another permit</button>
+              <button onClick={resetForm}>
+                Register another permit
+              </button>
             </div>
+
           </section>
+
         ) : (
+
           <form className="register-form" onSubmit={handleSubmit}>
+
+            {/* EMPLOYEE INFORMATION */}
+
             <section className="form-section">
+
               <div className="form-section-heading">
                 <UserRound size={21} />
+
                 <div>
                   <h2>Employee Information</h2>
-                  <p>Enter the employee's personal and identification details.</p>
+                  <p>
+                    Enter the employee's personal and identification details.
+                  </p>
                 </div>
               </div>
 
               <div className="form-grid">
+
                 <FormField
                   label="Iqama Number"
                   value={form.iqamaNumber}
@@ -237,12 +295,17 @@ export default function RegisterPermit() {
                   required
                   dir="rtl"
                 />
+
               </div>
             </section>
 
+            {/* SERVICE PROVIDER */}
+
             <section className="form-section">
+
               <div className="form-section-heading">
                 <Building2 size={21} />
+
                 <div>
                   <h2>Service Provider</h2>
                   <p>Organization providing the service.</p>
@@ -250,6 +313,7 @@ export default function RegisterPermit() {
               </div>
 
               <div className="form-grid">
+
                 <FormField
                   label="Provider Organization Name"
                   value={form.providerName}
@@ -261,17 +325,24 @@ export default function RegisterPermit() {
                 <FormField
                   label="Provider Establishment Number"
                   value={form.providerEstablishmentNo}
-                  onChange={(v) => updateField('providerEstablishmentNo', v)}
+                  onChange={(v) =>
+                    updateField('providerEstablishmentNo', v)
+                  }
                   placeholder="Enter establishment number"
                   required
                   dir="ltr"
                 />
+
               </div>
             </section>
 
+            {/* BENEFICIARY ORGANIZATION */}
+
             <section className="form-section">
+
               <div className="form-section-heading">
                 <Building2 size={21} />
+
                 <div>
                   <h2>Beneficiary Organization</h2>
                   <p>Organization receiving the service.</p>
@@ -279,6 +350,7 @@ export default function RegisterPermit() {
               </div>
 
               <div className="form-grid">
+
                 <FormField
                   label="Beneficiary Organization Name"
                   value={form.beneficiaryName}
@@ -290,24 +362,34 @@ export default function RegisterPermit() {
                 <FormField
                   label="Beneficiary Establishment Number"
                   value={form.beneficiaryEstablishmentNo}
-                  onChange={(v) => updateField('beneficiaryEstablishmentNo', v)}
+                  onChange={(v) =>
+                    updateField('beneficiaryEstablishmentNo', v)
+                  }
                   placeholder="Enter establishment number"
                   required
                   dir="ltr"
                 />
+
               </div>
             </section>
 
+            {/* PERMIT VALIDITY */}
+
             <section className="form-section">
+
               <div className="form-section-heading">
                 <CalendarDays size={21} />
+
                 <div>
                   <h2>Permit Validity</h2>
-                  <p>Set the permit issue, start and expiry dates.</p>
+                  <p>
+                    Set the permit issue, start, expiry and additional details.
+                  </p>
                 </div>
               </div>
 
               <div className="form-grid">
+
                 <FormField
                   label="Issue Date"
                   type="date"
@@ -331,8 +413,33 @@ export default function RegisterPermit() {
                   onChange={(v) => updateField('expiryDate', v)}
                   required
                 />
+
+                {/* CONTRACT SUMMARY */}
+
+                <FormTextAreaField
+                  label="Contract Summary / نبذة عن التعاقد"
+                  value={form.contractSummary}
+                  onChange={(v) => updateField('contractSummary', v)}
+                  placeholder="Enter the contract description in Arabic or English..."
+                  required
+                  dir="rtl"
+                />
+
+                {/* WORK LOCATIONS */}
+
+                <FormTextAreaField
+                  label="Work Locations / مواقع العمل"
+                  value={form.workLocations}
+                  onChange={(v) => updateField('workLocations', v)}
+                  placeholder="Enter the work locations in Arabic or English..."
+                  required
+                  dir="rtl"
+                />
+
               </div>
             </section>
+
+            {/* ERROR MESSAGE */}
 
             {error && (
               <div className="permit-alert">
@@ -341,7 +448,10 @@ export default function RegisterPermit() {
               </div>
             )}
 
+            {/* FORM ACTIONS */}
+
             <div className="register-actions">
+
               <Link to="/" className="secondary-button">
                 Cancel
               </Link>
@@ -354,15 +464,23 @@ export default function RegisterPermit() {
                 {loading
                   ? <LoaderCircle className="spin" size={18} />
                   : <FilePlus2 size={18} />}
+
                 {loading ? 'Creating permit...' : 'Register Permit'}
               </button>
+
             </div>
+
           </form>
         )}
+
       </main>
     </div>
   );
 }
+
+/* ==========================================
+   TEXT INPUT FIELD
+========================================== */
 
 function FormField({
   label,
@@ -383,7 +501,12 @@ function FormField({
 }) {
   return (
     <label className="form-field">
-      <span>{label}{required && <b> *</b>}</span>
+
+      <span>
+        {label}
+        {required && <b> *</b>}
+      </span>
+
       <input
         type={type}
         value={value}
@@ -392,6 +515,65 @@ function FormField({
         required={required}
         dir={dir}
       />
+
+    </label>
+  );
+}
+
+/* ==========================================
+   MULTILINE TEXTAREA FIELD
+========================================== */
+
+function FormTextAreaField({
+  label,
+  value,
+  onChange,
+  placeholder,
+  required = false,
+  dir,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  required?: boolean;
+  dir?: 'ltr' | 'rtl';
+}) {
+  return (
+    <label
+      className="form-field"
+      style={{ gridColumn: '1 / -1' }}
+    >
+
+      <span>
+        {label}
+        {required && <b> *</b>}
+      </span>
+
+      <textarea
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={placeholder}
+        required={required}
+        dir={dir}
+        rows={3}
+        style={{
+          width: '100%',
+          minHeight: '105px',
+          padding: '13px 16px',
+          border: '1px solid #d5deeb',
+          borderRadius: '10px',
+          fontFamily: 'inherit',
+          fontSize: '15px',
+          lineHeight: 1.6,
+          color: '#1f2937',
+          background: '#ffffff',
+          boxSizing: 'border-box',
+          resize: 'vertical',
+          outlineOffset: '2px',
+        }}
+      />
+
     </label>
   );
 }

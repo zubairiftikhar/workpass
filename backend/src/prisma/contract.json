@@ -232,6 +232,13 @@
                   "kind": "scalar"
                 }
               },
+              "contractSummary": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "createdAt": {
                 "nullable": false,
                 "type": {
@@ -323,6 +330,13 @@
                     "precision": 3
                   }
                 }
+              },
+              "workLocations": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
               }
             },
             "relations": {
@@ -380,6 +394,9 @@
                 "beneficiaryOrganizationId": {
                   "column": "beneficiaryOrganizationId"
                 },
+                "contractSummary": {
+                  "column": "contractSummary"
+                },
                 "createdAt": {
                   "column": "createdAt"
                 },
@@ -412,6 +429,9 @@
                 },
                 "updatedAt": {
                   "column": "updatedAt"
+                },
+                "workLocations": {
+                  "column": "workLocations"
                 }
               },
               "namespaceId": "public",
@@ -626,6 +646,11 @@
                   "dataType": "pg/int4",
                   "nullable": false
                 },
+                "contractSummary": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
                 "createdAt": {
                   "codecId": "pg/timestamptz-date@1",
                   "dataType": "pg/timestamptz",
@@ -703,6 +728,11 @@
                   "typeParams": {
                     "precision": 3
                   }
+                },
+                "workLocations": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
                 }
               },
               "foreignKeys": [
@@ -876,7 +906,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "463fbf0bf0e2ad71ba5013cefff17dc0c4919d7c77f78a456609f02c570ae434"
+    "storageHash": "01e8393304575ef68e952cc7b685f0264f7fec87e951938a36868b4cecf68008"
   },
   "execution": {
     "executionHash": "dd70b067ad048f9b46c669431b9614e45284ded4fc5cfb6d591a8f8726c4257f",

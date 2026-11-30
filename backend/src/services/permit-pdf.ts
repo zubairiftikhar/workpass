@@ -454,6 +454,11 @@ export async function generatePermitPdf(
           font-weight: 700;
           color: #263342;
         }
+        .qrcod{
+        font-size:9px;
+        margin:0px;
+        padding:0px;
+        }
 
       </style>
     </head>
@@ -475,6 +480,7 @@ export async function generatePermitPdf(
             <div class="qr-caption">
               ${escapeHtml(permit.permitNumber)}
             </div>
+            <p class="qrcod">امسح للتحقق</p>
           </div>
 
           <div class="heading">

@@ -23,31 +23,39 @@ model Employee {
 }
 
 model Organization {
-  id                Int      @id @default(autoincrement())
-  name              String
-  establishmentNo   String
-  type              String
-  createdAt         DateTime @default(now()) @onCreate(now())
+  id                 Int      @id @default(autoincrement())
+  name               String
+  establishmentNo    String
+  type               String
+  createdAt          DateTime @default(now()) @onCreate(now())
 
-  providerPermits   Permit[] @relation("Provider")
+  providerPermits    Permit[] @relation("Provider")
   beneficiaryPermits Permit[] @relation("Beneficiary")
 }
 
 model Permit {
-  id                    Int      @id @default(autoincrement())
-  permitNumber          String   @unique
-  employeeId            Int
-  providerOrganizationId Int
-  beneficiaryOrganizationId Int
-  issueDate             DateTime
-  startDate             DateTime
-  expiryDate            DateTime
-  qrToken               String   @unique
-  pdfPath               String?
-  createdAt             DateTime @default(now()) @onCreate(now())
-  updatedAt             temporal.UpdatedAt
+  id                       Int      @id @default(autoincrement())
+  permitNumber             String   @unique
 
-  employee              Employee     @relation(fields: [employeeId], references: [id])
-  provider              Organization @relation("Provider", fields: [providerOrganizationId], references: [id])
-  beneficiary           Organization @relation("Beneficiary", fields: [beneficiaryOrganizationId], references: [id])
+  employeeId               Int
+  providerOrganizationId   Int
+  beneficiaryOrganizationId Int
+
+  issueDate                DateTime
+  startDate                DateTime
+  expiryDate               DateTime
+
+  // Additional permit information
+  contractSummary          String?
+  workLocations            String?
+
+  qrToken                  String   @unique
+  pdfPath                  String?
+
+  createdAt                DateTime @default(now()) @onCreate(now())
+  updatedAt                temporal.UpdatedAt
+
+  employee                 Employee     @relation(fields: [employeeId], references: [id])
+  provider                 Organization @relation("Provider", fields: [providerOrganizationId], references: [id])
+  beneficiary              Organization @relation("Beneficiary", fields: [beneficiaryOrganizationId], references: [id])
 }

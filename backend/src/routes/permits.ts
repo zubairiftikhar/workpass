@@ -21,7 +21,10 @@ export function createPermitRoutes(pool: Pool) {
 
   router.use(requireAdmin);
 
-  // Register a new permit
+  // ==========================================
+  // REGISTER A NEW PERMIT
+  // ==========================================
+
   router.post('/', async (req, res) => {
     const {
       employee,
@@ -30,8 +33,11 @@ export function createPermitRoutes(pool: Pool) {
       issueDate,
       startDate,
       expiryDate,
+      contractSummary,
+      workLocations,
     } = req.body;
 
+    // Validate required fields.
     if (
       !employee?.iqamaNumber ||
       !employee?.name ||
@@ -43,14 +49,19 @@ export function createPermitRoutes(pool: Pool) {
       !beneficiary?.establishmentNo ||
       !issueDate ||
       !startDate ||
-      !expiryDate
+      !expiryDate ||
+      typeof contractSummary !== 'string' ||
+      !contractSummary.trim() ||
+      typeof workLocations !== 'string' ||
+      !workLocations.trim()
     ) {
       return res.status(400).json({
         success: false,
-        message: 'Please provide all required permit details',
+        message: 'Please provide all required permit details, including contract summary and work locations.',
       });
     }
 
+    // Validate dates.
     const dates = [issueDate, startDate, expiryDate].map(
       (value) => new Date(value)
     );
@@ -65,10 +76,10 @@ export function createPermitRoutes(pool: Pool) {
     const [issueDateValue, startDateValue, expiryDateValue] = dates;
 
     if (expiryDateValue! < startDateValue!) {
-    return res.status(400).json({
+      return res.status(400).json({
         success: false,
         message: 'Expiry date cannot be before start date',
-    });
+      });
     }
 
     const client = await pool.connect();
@@ -76,6 +87,7 @@ export function createPermitRoutes(pool: Pool) {
     try {
       await client.query('BEGIN');
 
+      // Generate sequential permit reference.
       await client.query(`
         CREATE SEQUENCE IF NOT EXISTS workpass_permit_seq START 1
       `);
@@ -86,6 +98,10 @@ export function createPermitRoutes(pool: Pool) {
 
       const permitNumber =
         'TW' + String(sequence.rows[0].value).padStart(7, '0');
+
+      // ==========================================
+      // EMPLOYEE
+      // ==========================================
 
       const employeeResult = await client.query(
         `INSERT INTO "Employee"
@@ -108,21 +124,35 @@ export function createPermitRoutes(pool: Pool) {
 
       const employeeId = employeeResult.rows[0].id;
 
+      // ==========================================
+      // ORGANIZATIONS
+      // ==========================================
+
       async function getOrganizationId(
         organization: { name: string; establishmentNo: string },
         type: string
       ) {
         const existing = await client.query(
-          `SELECT id FROM "Organization"
-           WHERE "establishmentNo" = $1 AND type = $2
+          `SELECT id
+           FROM "Organization"
+           WHERE "establishmentNo" = $1
+             AND type = $2
            LIMIT 1`,
-          [organization.establishmentNo.trim(), type]
+          [
+            organization.establishmentNo.trim(),
+            type,
+          ]
         );
 
         if (existing.rows.length) {
           await client.query(
-            `UPDATE "Organization" SET name = $1 WHERE id = $2`,
-            [organization.name.trim(), existing.rows[0].id]
+            `UPDATE "Organization"
+             SET name = $1
+             WHERE id = $2`,
+            [
+              organization.name.trim(),
+              existing.rows[0].id,
+            ]
           );
 
           return existing.rows[0].id;
@@ -143,30 +173,53 @@ export function createPermitRoutes(pool: Pool) {
         return created.rows[0].id;
       }
 
-      const providerId = await getOrganizationId(provider, 'PROVIDER');
+      const providerId = await getOrganizationId(
+        provider,
+        'PROVIDER'
+      );
+
       const beneficiaryId = await getOrganizationId(
         beneficiary,
         'BENEFICIARY'
       );
 
+      // ==========================================
+      // CREATE PERMIT
+      // ==========================================
+
       const qrToken = randomUUID();
 
       const permitResult = await client.query(
         `INSERT INTO "Permit"
-          ("permitNumber", "employeeId",
-           "providerOrganizationId", "beneficiaryOrganizationId",
-           "issueDate", "startDate", "expiryDate",
-           "qrToken", "createdAt", "updatedAt")
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW())
+          (
+            "permitNumber",
+            "employeeId",
+            "providerOrganizationId",
+            "beneficiaryOrganizationId",
+            "issueDate",
+            "startDate",
+            "expiryDate",
+            "contractSummary",
+            "workLocations",
+            "qrToken",
+            "createdAt",
+            "updatedAt"
+          )
+         VALUES (
+            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+            NOW(), NOW()
+         )
          RETURNING *`,
         [
           permitNumber,
           employeeId,
           providerId,
           beneficiaryId,
-          dates[0],
-          dates[1],
-          dates[2],
+          issueDateValue,
+          startDateValue,
+          expiryDateValue,
+          contractSummary.trim(),
+          workLocations.trim(),
           qrToken,
         ]
       );
@@ -178,20 +231,26 @@ export function createPermitRoutes(pool: Pool) {
         message: 'Permit created successfully',
         permit: permitResult.rows[0],
       });
+
     } catch (error) {
       await client.query('ROLLBACK');
+
       console.error('Permit creation error:', error);
 
       return res.status(500).json({
         success: false,
         message: 'Unable to create permit',
       });
+
     } finally {
       client.release();
     }
   });
 
-  // Search permits by Iqama number
+  // ==========================================
+  // SEARCH PERMITS BY IQAMA NUMBER
+  // ==========================================
+
   router.get('/search', async (req, res) => {
     const iqama = String(req.query.iqama || '').trim();
 
@@ -205,17 +264,38 @@ export function createPermitRoutes(pool: Pool) {
     try {
       const result = await pool.query(
         `SELECT
-           p.id, p."permitNumber", p."issueDate",
-           p."startDate", p."expiryDate",
-           e."iqamaNumber", e.name AS "employeeName",
-           e.nationality, e.occupation,
+           p.id,
+           p."permitNumber",
+           p."issueDate",
+           p."startDate",
+           p."expiryDate",
+           p."contractSummary",
+           p."workLocations",
+
+           e."iqamaNumber",
+           e.name AS "employeeName",
+           e.nationality,
+           e.occupation,
+
            pr.name AS "providerName",
-           be.name AS "beneficiaryName"
+           pr."establishmentNo" AS "providerEstablishmentNo",
+
+           be.name AS "beneficiaryName",
+           be."establishmentNo" AS "beneficiaryEstablishmentNo"
+
          FROM "Permit" p
-         JOIN "Employee" e ON e.id = p."employeeId"
-         JOIN "Organization" pr ON pr.id = p."providerOrganizationId"
-         JOIN "Organization" be ON be.id = p."beneficiaryOrganizationId"
+
+         JOIN "Employee" e
+           ON e.id = p."employeeId"
+
+         JOIN "Organization" pr
+           ON pr.id = p."providerOrganizationId"
+
+         JOIN "Organization" be
+           ON be.id = p."beneficiaryOrganizationId"
+
          WHERE e."iqamaNumber" = $1
+
          ORDER BY p."createdAt" DESC`,
         [iqama]
       );
@@ -225,6 +305,7 @@ export function createPermitRoutes(pool: Pool) {
         count: result.rows.length,
         permits: result.rows,
       });
+
     } catch (error) {
       console.error('Permit search error:', error);
 
@@ -235,22 +316,38 @@ export function createPermitRoutes(pool: Pool) {
     }
   });
 
-  // Get one permit
+  // ==========================================
+  // GET ONE PERMIT
+  // ==========================================
+
   router.get('/:id', async (req, res) => {
     try {
       const result = await pool.query(
         `SELECT
            p.*,
-           e."iqamaNumber", e.name AS "employeeName",
-           e.nationality, e.occupation,
+
+           e."iqamaNumber",
+           e.name AS "employeeName",
+           e.nationality,
+           e.occupation,
+
            pr.name AS "providerName",
            pr."establishmentNo" AS "providerEstablishmentNo",
+
            be.name AS "beneficiaryName",
            be."establishmentNo" AS "beneficiaryEstablishmentNo"
+
          FROM "Permit" p
-         JOIN "Employee" e ON e.id = p."employeeId"
-         JOIN "Organization" pr ON pr.id = p."providerOrganizationId"
-         JOIN "Organization" be ON be.id = p."beneficiaryOrganizationId"
+
+         JOIN "Employee" e
+           ON e.id = p."employeeId"
+
+         JOIN "Organization" pr
+           ON pr.id = p."providerOrganizationId"
+
+         JOIN "Organization" be
+           ON be.id = p."beneficiaryOrganizationId"
+
          WHERE p.id = $1`,
         [req.params.id]
       );
@@ -266,6 +363,7 @@ export function createPermitRoutes(pool: Pool) {
         success: true,
         permit: result.rows[0],
       });
+
     } catch (error) {
       console.error('Permit lookup error:', error);
 
@@ -276,53 +374,76 @@ export function createPermitRoutes(pool: Pool) {
     }
   });
 
+  // ==========================================
+  // GENERATE AND DOWNLOAD PERMIT PDF
+  // ==========================================
 
-  // Generate and download permit PDF
-router.get('/:id/pdf', async (req, res) => {
-  try {
-    const result = await pool.query(
-      `SELECT
-         p."permitNumber", p."issueDate", p."startDate",
-         p."expiryDate", p."qrToken",
-         e."iqamaNumber", e.name AS "employeeName",
-         e.nationality, e.occupation,
-         pr.name AS "providerName",
-         pr."establishmentNo" AS "providerEstablishmentNo",
-         be.name AS "beneficiaryName",
-         be."establishmentNo" AS "beneficiaryEstablishmentNo"
-       FROM "Permit" p
-       JOIN "Employee" e ON e.id = p."employeeId"
-       JOIN "Organization" pr ON pr.id = p."providerOrganizationId"
-       JOIN "Organization" be ON be.id = p."beneficiaryOrganizationId"
-       WHERE p.id = $1`,
-      [req.params.id]
-    );
+  router.get('/:id/pdf', async (req, res) => {
+    try {
+      const result = await pool.query(
+        `SELECT
+           p."permitNumber",
+           p."issueDate",
+           p."startDate",
+           p."expiryDate",
+           p."qrToken",
+           p."contractSummary",
+           p."workLocations",
 
-    if (!result.rows.length) {
-      return res.status(404).json({
+           e."iqamaNumber",
+           e.name AS "employeeName",
+           e.nationality,
+           e.occupation,
+
+           pr.name AS "providerName",
+           pr."establishmentNo" AS "providerEstablishmentNo",
+
+           be.name AS "beneficiaryName",
+           be."establishmentNo" AS "beneficiaryEstablishmentNo"
+
+         FROM "Permit" p
+
+         JOIN "Employee" e
+           ON e.id = p."employeeId"
+
+         JOIN "Organization" pr
+           ON pr.id = p."providerOrganizationId"
+
+         JOIN "Organization" be
+           ON be.id = p."beneficiaryOrganizationId"
+
+         WHERE p.id = $1`,
+        [req.params.id]
+      );
+
+      if (!result.rows.length) {
+        return res.status(404).json({
+          success: false,
+          message: 'Permit not found',
+        });
+      }
+
+      // The two additional fields are now passed to the PDF generator.
+      const pdf = await generatePermitPdf(result.rows[0]);
+
+      res.setHeader('Content-Type', 'application/pdf');
+
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="${result.rows[0].permitNumber}.pdf"`
+      );
+
+      return res.send(pdf);
+
+    } catch (error) {
+      console.error('PDF generation error:', error);
+
+      return res.status(500).json({
         success: false,
-        message: 'Permit not found',
+        message: 'Unable to generate permit PDF',
       });
     }
-
-    const pdf = await generatePermitPdf(result.rows[0]);
-
-    res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader(
-      'Content-Disposition',
-      `attachment; filename="${result.rows[0].permitNumber}.pdf"`
-    );
-
-    return res.send(pdf);
-  } catch (error) {
-    console.error('PDF generation error:', error);
-
-    return res.status(500).json({
-      success: false,
-      message: 'Unable to generate permit PDF',
-    });
-  }
-});
+  });
 
   return router;
 }

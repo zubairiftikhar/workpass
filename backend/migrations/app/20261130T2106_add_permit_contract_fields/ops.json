@@ -1,0 +1,122 @@
+[
+  {
+    "id": "column.public.Permit.contractSummary",
+    "label": "Add column \"contractSummary\" to \"Permit\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "contractSummary",
+        "table": "Permit"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"contractSummary\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Permit",
+          "contractSummary"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"contractSummary\" on \"Permit\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"contractSummary\"",
+        "sql": "ALTER TABLE \"public\".\"Permit\" ADD COLUMN \"contractSummary\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"contractSummary\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Permit",
+          "contractSummary"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"contractSummary\" on \"Permit\""
+        }
+      },
+      {
+        "description": "verify column \"contractSummary\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Permit",
+          "contractSummary",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Permit.workLocations",
+    "label": "Add column \"workLocations\" to \"Permit\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "workLocations",
+        "table": "Permit"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"workLocations\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Permit",
+          "workLocations"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"workLocations\" on \"Permit\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"workLocations\"",
+        "sql": "ALTER TABLE \"public\".\"Permit\" ADD COLUMN \"workLocations\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"workLocations\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Permit",
+          "workLocations"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"workLocations\" on \"Permit\""
+        }
+      },
+      {
+        "description": "verify column \"workLocations\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Permit",
+          "workLocations",
+          "text"
+        ]
+      }
+    ]
+  }
+]
