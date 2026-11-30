@@ -78,7 +78,7 @@ function Login({
         <div className="brand-content">
           <div className="brand-logo">
             <ShieldCheck size={34} strokeWidth={2.2} />
-            <span>WorkPass</span>
+            <span>AjeerHr</span>
           </div>
 
           <div className="brand-message">
@@ -100,13 +100,13 @@ function Login({
         <div className="login-card">
           <div className="mobile-brand">
             <ShieldCheck size={30} />
-            <span>WorkPass</span>
+            <span>AjeerHr</span>
           </div>
 
           <div className="login-heading">
             <span className="eyebrow">ADMINISTRATOR ACCESS</span>
             <h2>Welcome back</h2>
-            <p>Sign in to continue to your WorkPass account.</p>
+            <p>Sign in to continue to your AjeerHr account.</p>
           </div>
 
           <form onSubmit={handleSubmit}>
@@ -165,7 +165,7 @@ function Login({
                   Signing in...
                 </>
               ) : (
-                'Sign in to WorkPass'
+                'Sign in to AjeerHr'
               )}
             </button>
           </form>
@@ -204,7 +204,7 @@ function Dashboard({
       <header className="dashboard-header">
         <Link to="/" className="dashboard-logo">
           <ShieldCheck size={30} />
-          <span>WorkPass</span>
+          <span>AjeerHr</span>
         </Link>
 
         <div className="dashboard-user">
@@ -254,7 +254,7 @@ function Dashboard({
         <div className="dashboard-note">
           <FileText size={20} />
           <div>
-            <strong>WorkPass Permit Management</strong>
+            <strong>AjeerHr Permit Management</strong>
             <p>Search, register and generate permit documents.</p>
           </div>
         </div>
@@ -300,7 +300,7 @@ function AppContent() {
     return (
       <div className="loading-screen">
         <LoaderCircle className="spin" size={32} />
-        <span>Loading WorkPass...</span>
+        <span>Loading AjeerHr...</span>
       </div>
     );
   }

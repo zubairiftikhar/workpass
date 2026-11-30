@@ -186,7 +186,7 @@ export default function RegisterPermit() {
       <header className="dashboard-header">
         <Link to="/" className="dashboard-logo">
           <FilePlus2 size={28} />
-          <span>WorkPass</span>
+          <span>AjeerHr</span>
         </Link>
 
         <Link to="/" className="logout-button">

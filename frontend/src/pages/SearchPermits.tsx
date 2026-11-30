@@ -120,7 +120,7 @@ export default function SearchPermits() {
       <header className="dashboard-header">
         <Link to="/" className="dashboard-logo">
           <FileText size={28} />
-          <span>WorkPass</span>
+          <span>AjeerHr</span>
         </Link>
         <Link to="/" className="logout-button">
           <ArrowLeft size={17} /> Dashboard

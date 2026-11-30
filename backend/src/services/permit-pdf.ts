@@ -474,7 +474,7 @@ export async function generatePermitPdf(
           <div class="qr-header">
             <img
               src="${qr1}"
-              alt="WorkPass public record QR"
+              alt="ajeerhr public record QR"
             />
 
             <div class="qr-caption">
@@ -491,13 +491,13 @@ export async function generatePermitPdf(
             <img
                 class="brand-logo"
                 src="${workPassLogo1}"
-                alt="WorkPass Logo"
+                alt="ajeerhr Logo"
             />
 
             <img
                 class="brand-logo"
                 src="${workPassLogo}"
-                alt="WorkPass Logo"
+                alt="ajeer Logo"
             />
             </div>
 
