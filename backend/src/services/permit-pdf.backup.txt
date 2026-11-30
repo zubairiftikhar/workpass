@@ -1,0 +1,369 @@
+
+import puppeteer from 'puppeteer';
+import QRCode from 'qrcode';
+
+interface PermitData {
+  permitNumber: string;
+  issueDate: Date | string;
+  startDate: Date | string;
+  expiryDate: Date | string;
+  qrToken: string;
+  iqamaNumber: string;
+  employeeName: string;
+  nationality: string;
+  occupation: string;
+  providerName: string;
+  providerEstablishmentNo: string;
+  beneficiaryName: string;
+  beneficiaryEstablishmentNo: string;
+}
+
+function escapeHtml(value: unknown): string {
+  return String(value ?? '').replace(/[&<>"']/g, (char) => {
+    const entities: Record<string, string> = {
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;',
+    };
+
+    return entities[char];
+  });
+}
+
+function formatDate(value: Date | string): string {
+  const date = new Date(value);
+
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Riyadh',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(date);
+}
+
+function getStatus(expiryDate: Date | string, startDate: Date | string) {
+  const today = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Riyadh',
+  }).format(new Date());
+
+  if (today < formatDate(startDate)) return 'لم يبدأ بعد';
+  if (today > formatDate(expiryDate)) return 'منتهي';
+
+  return 'ساري';
+}
+
+export async function generatePermitPdf(
+  permit: PermitData
+): Promise<Buffer> {
+  const baseUrl = process.env.APP_BASE_URL || 'http://localhost:5000';
+
+  const publicUrl =
+    `${baseUrl}/api/public/permits/${encodeURIComponent(permit.qrToken)}`;
+
+  const status = getStatus(permit.expiryDate, permit.startDate);
+
+  const qr1 = await QRCode.toDataURL(publicUrl, {
+    errorCorrectionLevel: 'H',
+    margin: 2,
+    width: 220,
+  });
+
+  const qr2Payload = {
+    id_number: permit.iqamaNumber,
+    occupation: permit.occupation,
+    status,
+    issue_date: formatDate(permit.issueDate),
+    expiry_date: formatDate(permit.expiryDate),
+  };
+
+  const qr2 = await QRCode.toDataURL(
+    JSON.stringify(qr2Payload),
+    {
+      errorCorrectionLevel: 'H',
+      margin: 2,
+      width: 220,
+    }
+  );
+
+  const html = `
+    <!DOCTYPE html>
+    <html lang="ar" dir="rtl">
+    <head>
+      <meta charset="UTF-8">
+      <style>
+        @page {
+          size: A4;
+          margin: 12mm;
+        }
+
+        * {
+          box-sizing: border-box;
+        }
+
+        body {
+          font-family: Tahoma, Arial, sans-serif;
+          direction: rtl;
+          color: #202938;
+          font-size: 12px;
+          margin: 0;
+        }
+
+        .header {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          border-bottom: 3px solid #245b87;
+          padding-bottom: 12px;
+        }
+
+        .brand {
+          color: #245b87;
+          font-size: 25px;
+          font-weight: bold;
+        }
+
+        .subtitle {
+          color: #667085;
+          font-size: 11px;
+          margin-top: 5px;
+        }
+
+        .reference {
+          direction: ltr;
+          text-align: center;
+          font-size: 18px;
+          font-weight: bold;
+          color: #245b87;
+        }
+
+        .intro {
+          margin: 18px 0;
+          line-height: 2;
+          text-align: justify;
+        }
+
+        .section {
+          margin-top: 13px;
+        }
+
+        .section-title {
+          background: #eaf0f5;
+          border-right: 4px solid #245b87;
+          padding: 8px 12px;
+          font-weight: bold;
+          font-size: 14px;
+        }
+
+        table {
+          width: 100%;
+          border-collapse: collapse;
+          margin-top: 6px;
+        }
+
+        td {
+          border: 1px solid #d5dce4;
+          padding: 9px;
+          vertical-align: middle;
+        }
+
+        td.label {
+          background: #f5f7fa;
+          color: #475467;
+          width: 22%;
+          font-weight: bold;
+        }
+
+        td.value {
+          font-weight: bold;
+        }
+
+        .ltr {
+          direction: ltr;
+          unicode-bidi: embed;
+          text-align: right;
+        }
+
+        .declarations {
+          line-height: 1.9;
+          margin-top: 8px;
+          padding: 8px 12px;
+          border: 1px solid #d5dce4;
+        }
+
+        .declarations p {
+          margin: 5px 0;
+        }
+
+        .qr-area {
+          display: flex;
+          justify-content: space-around;
+          align-items: center;
+          margin-top: 18px;
+          padding: 12px;
+          border: 1px solid #d5dce4;
+          text-align: center;
+        }
+
+        .qr-area img {
+          width: 105px;
+          height: 105px;
+        }
+
+        .qr-label {
+          font-weight: bold;
+          margin-bottom: 5px;
+        }
+
+        .footer {
+          margin-top: 12px;
+          text-align: center;
+          color: #667085;
+          font-size: 9px;
+          border-top: 1px solid #d5dce4;
+          padding-top: 8px;
+        }
+
+        .status {
+          font-weight: bold;
+          color: #245b87;
+        }
+      </style>
+    </head>
+
+    <body>
+      <div class="header">
+        <div>
+          <div class="brand">WorkPass</div>
+          <div class="subtitle">تصريح عمل داخلي - WorkPass</div>
+        </div>
+
+        <div>
+          <div class="reference">${escapeHtml(permit.permitNumber)}</div>
+          <div class="subtitle">رقم التصريح</div>
+        </div>
+      </div>
+
+      <div class="intro">
+        نفيدكم بأنه تم تسجيل بيانات التصريح المتعلقة بالعامل والجهة المقدمة
+        للخدمة والجهة المستفيدة منها وفقاً للمعلومات الموضحة أدناه.
+        تم إصدار هذا المستند من خلال نظام WorkPass الخاص بالجهة المصدرة.
+      </div>
+
+      <div class="section">
+        <div class="section-title">بيانات العامل</div>
+        <table>
+          <tr>
+            <td class="label">اسم العامل</td>
+            <td class="value ltr">${escapeHtml(permit.employeeName)}</td>
+            <td class="label">رقم الهوية / الإقامة</td>
+            <td class="value ltr">${escapeHtml(permit.iqamaNumber)}</td>
+          </tr>
+          <tr>
+            <td class="label">الجنسية</td>
+            <td class="value">${escapeHtml(permit.nationality)}</td>
+            <td class="label">المهنة</td>
+            <td class="value">${escapeHtml(permit.occupation)}</td>
+          </tr>
+        </table>
+      </div>
+
+      <div class="section">
+        <div class="section-title">بيانات مقدم الخدمة</div>
+        <table>
+          <tr>
+            <td class="label">المنشأة المقدمة للخدمة</td>
+            <td class="value">${escapeHtml(permit.providerName)}</td>
+          </tr>
+          <tr>
+            <td class="label">رقم المنشأة</td>
+            <td class="value ltr">${escapeHtml(permit.providerEstablishmentNo)}</td>
+          </tr>
+        </table>
+      </div>
+
+      <div class="section">
+        <div class="section-title">بيانات المستفيد من الخدمة</div>
+        <table>
+          <tr>
+            <td class="label">المنشأة المستفيدة من الخدمة</td>
+            <td class="value">${escapeHtml(permit.beneficiaryName)}</td>
+          </tr>
+          <tr>
+            <td class="label">رقم المنشأة</td>
+            <td class="value ltr">${escapeHtml(permit.beneficiaryEstablishmentNo)}</td>
+          </tr>
+        </table>
+      </div>
+
+      <div class="section">
+        <div class="section-title">بيانات التصريح</div>
+        <table>
+          <tr>
+            <td class="label">تاريخ الإصدار</td>
+            <td class="value ltr">${formatDate(permit.issueDate)}</td>
+            <td class="label">تاريخ بداية التصريح</td>
+            <td class="value ltr">${formatDate(permit.startDate)}</td>
+          </tr>
+          <tr>
+            <td class="label">تاريخ نهاية التصريح</td>
+            <td class="value ltr">${formatDate(permit.expiryDate)}</td>
+            <td class="label">الحالة</td>
+            <td class="value status">${status}</td>
+          </tr>
+        </table>
+      </div>
+
+      <div class="section">
+        <div class="section-title">الإقرارات والتنبيهات</div>
+        <div class="declarations">
+          <p>أقر بصحة البيانات المدونة في هذا المستند حسب المعلومات المقدمة إلى الجهة المصدرة.</p>
+          <p>تخضع صلاحية هذا التصريح لتواريخ البداية والنهاية الموضحة أعلاه.</p>
+          <p>أي تعديل غير معتمد على هذا المستند يجعله غير صالح للاعتماد من قبل الجهة المصدرة.</p>
+          <p>هذا مستند صادر من نظام WorkPass الخاص ولا يمثل تصريحاً حكومياً أو وثيقة صادرة عن منصة أجير.</p>
+        </div>
+      </div>
+
+      <div class="qr-area">
+        <div>
+          <div class="qr-label">التحقق وعرض المستند</div>
+          <img src="${qr1}" alt="Public verification QR">
+        </div>
+
+        <div>
+          <div class="qr-label">بيانات التصريح (JSON)</div>
+          <img src="${qr2}" alt="Permit JSON QR">
+        </div>
+      </div>
+
+      <div class="footer">
+        تم إنشاء هذا المستند إلكترونياً بواسطة WorkPass.
+        للتحقق من بياناته، يرجى مسح رمز التحقق.
+      </div>
+    </body>
+    </html>
+  `;
+
+  const browser = await puppeteer.launch({
+    headless: true,
+  });
+
+  try {
+    const page = await browser.newPage();
+
+    await page.setContent(html, {
+      waitUntil: 'networkidle0',
+    });
+
+    const pdf = await page.pdf({
+      format: 'A4',
+      printBackground: true,
+      preferCSSPageSize: true,
+    });
+
+    return Buffer.from(pdf);
+  } finally {
+    await browser.close();
+  }
+}

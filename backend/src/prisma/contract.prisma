@@ -1,0 +1,53 @@
+
+// use prisma-8
+
+model User {
+  id           Int      @id @default(autoincrement())
+  email        String   @unique
+  passwordHash String
+  name         String
+  createdAt    DateTime @default(now()) @onCreate(now())
+  updatedAt    temporal.UpdatedAt
+}
+
+model Employee {
+  id           Int      @id @default(autoincrement())
+  iqamaNumber  String   @unique
+  name         String
+  nationality  String
+  occupation   String
+  createdAt    DateTime @default(now()) @onCreate(now())
+  updatedAt    temporal.UpdatedAt
+
+  permits      Permit[]
+}
+
+model Organization {
+  id                Int      @id @default(autoincrement())
+  name              String
+  establishmentNo   String
+  type              String
+  createdAt         DateTime @default(now()) @onCreate(now())
+
+  providerPermits   Permit[] @relation("Provider")
+  beneficiaryPermits Permit[] @relation("Beneficiary")
+}
+
+model Permit {
+  id                    Int      @id @default(autoincrement())
+  permitNumber          String   @unique
+  employeeId            Int
+  providerOrganizationId Int
+  beneficiaryOrganizationId Int
+  issueDate             DateTime
+  startDate             DateTime
+  expiryDate            DateTime
+  qrToken               String   @unique
+  pdfPath               String?
+  createdAt             DateTime @default(now()) @onCreate(now())
+  updatedAt             temporal.UpdatedAt
+
+  employee              Employee     @relation(fields: [employeeId], references: [id])
+  provider              Organization @relation("Provider", fields: [providerOrganizationId], references: [id])
+  beneficiary           Organization @relation("Beneficiary", fields: [beneficiaryOrganizationId], references: [id])
+}
