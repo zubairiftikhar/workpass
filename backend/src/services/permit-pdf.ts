@@ -1,8 +1,9 @@
-
-import puppeteer from 'puppeteer';
+import PDFDocument from 'pdfkit';
+import { drawText as drawNaskhText } from '@siraj-works/naskh/pdfkit';
 import QRCode from 'qrcode';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { PassThrough } from 'node:stream';
 
 interface PermitData {
   permitNumber: string;
@@ -10,36 +11,28 @@ interface PermitData {
   startDate: Date | string;
   expiryDate: Date | string;
   qrToken: string;
-
   iqamaNumber: string;
   employeeName: string;
   nationality: string;
   occupation: string;
-
   providerName: string;
   providerEstablishmentNo: string;
-
   beneficiaryName: string;
   beneficiaryEstablishmentNo: string;
-
-  // Optional until added to the registration form and database.
   contractSummary?: string;
   workLocations?: string;
 }
 
-function escapeHtml(value: unknown): string {
-  return String(value ?? '').replace(/[&<>"']/g, (char) => {
-    const entities: Record<string, string> = {
-      '&': '&amp;',
-      '<': '&lt;',
-      '>': '&gt;',
-      '"': '&quot;',
-      "'": '&#39;',
-    };
+const COLORS = {
+  ink: '#26354a',
+  muted: '#5b6570',
+  border: '#cfd5db',
+  fill: '#eceff1',
+  white: '#ffffff',
+  warning: '#9b1c1c',
+};
 
-    return entities[char] ?? char;
-  });
-}
+type PdfTextAlign = 'left' | 'center' | 'right';
 
 function formatDate(value: Date | string): string {
   if (typeof value === 'string') {
@@ -48,7 +41,6 @@ function formatDate(value: Date | string): string {
   }
 
   const date = new Date(value);
-
   if (Number.isNaN(date.getTime())) return '—';
 
   return new Intl.DateTimeFormat('en-CA', {
@@ -59,10 +51,7 @@ function formatDate(value: Date | string): string {
   }).format(date);
 }
 
-function getStatus(
-  startDate: Date | string,
-  expiryDate: Date | string
-): string {
+function getStatus(startDate: Date | string, expiryDate: Date | string): string {
   const today = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Riyadh',
     year: 'numeric',
@@ -72,679 +61,495 @@ function getStatus(
 
   if (today < formatDate(startDate)) return 'لم يبدأ بعد';
   if (today > formatDate(expiryDate)) return 'منتهي';
-
   return 'ساري';
 }
 
-async function loadFontAsBase64(filename: string): Promise<string> {
-  const fontPath = resolve(
-    process.cwd(),
-    'src/assets/permit-template/fonts',
-    filename
-  );
-
-  const font = await readFile(fontPath);
-  return font.toString('base64');
+async function loadAsset(filename: string): Promise<Buffer> {
+  return readFile(resolve(process.cwd(), 'src/assets/permit-template', filename));
 }
 
-async function loadImageAsDataUri(filename: string): Promise<string> {
-  const imagePath = resolve(
-    process.cwd(),
-    'src/assets/permit-template',
-    filename
-  );
-   const image = await readFile(imagePath);
+function collectPdf(doc: InstanceType<typeof PDFDocument>): Promise<Buffer> {
+  return new Promise((resolveBuffer, reject) => {
+    const chunks: Buffer[] = [];
+    const sink = new PassThrough();
 
-  return `data:image/png;base64,${image.toString('base64')}`;
+    sink.on('data', (chunk: Buffer) => chunks.push(Buffer.from(chunk)));
+    sink.on('error', reject);
+    sink.on('end', () => resolveBuffer(Buffer.concat(chunks)));
+    doc.on('error', reject);
+
+    doc.pipe(sink);
+    doc.end();
+  });
 }
 
-export async function generatePermitPdf(
-  permit: PermitData
-): Promise<Buffer> {
-  const baseUrl = (
-    process.env.APP_BASE_URL || 'http://localhost:5000'
-  ).replace(/\/+$/, '');
+export async function generatePermitPdf(permit: PermitData): Promise<Buffer> {
+  const baseUrl = (process.env.APP_BASE_URL || 'http://localhost:5000').replace(/\/+$/, '');
+  const publicUrl = `${baseUrl}/api/public/permits/${encodeURIComponent(permit.qrToken)}`;
 
-  const publicUrl =
-    `${baseUrl}/api/public/permits/${encodeURIComponent(permit.qrToken)}`;
-
-  const status = getStatus(
-    permit.startDate,
-    permit.expiryDate
-  );
-
-  const [fontRegular, fontMedium, fontBold] = await Promise.all([
-    loadFontAsBase64('tajawal-arabic-400-normal.woff2'),
-    loadFontAsBase64('tajawal-arabic-500-normal.woff2'),
-    loadFontAsBase64('tajawal-arabic-700-normal.woff2'),
+  // This font was verified in the standalone Naskh PDF test.
+  const [arabicFont, companyLogo,companyLogo1] = await Promise.all([
+    loadAsset('fonts/FrutigerLTArabic-45Light.woff'),
+    loadAsset('logo-ajeer.png'),
+    loadAsset("ministry-logo.png"),
   ]);
 
-
-  const workPassLogo = await loadImageAsDataUri('ministry-logo.png');
-
-  const workPassLogo1 = await loadImageAsDataUri('logo-ajeer.png');
-
-  const qr1 = await QRCode.toDataURL(publicUrl, {
+  const qrDataUrl = await QRCode.toDataURL(publicUrl, {
     errorCorrectionLevel: 'H',
     margin: 1,
     width: 240,
   });
-
-  const html = `
-    <!DOCTYPE html>
-    <html lang="ar" dir="rtl">
-
-    <head>
-      <meta charset="UTF-8">
-
-      <style>
-        /* ==========================================
-           FONTS
-        ========================================== */
-
-        @font-face {
-          font-family: 'Tajawal';
-          src: url(data:font/woff2;base64,${fontRegular}) format('woff2');
-          font-weight: 400;
-        }
-
-        @font-face {
-          font-family: 'Tajawal';
-          src: url(data:font/woff2;base64,${fontMedium}) format('woff2');
-          font-weight: 500;
-        }
-
-        @font-face {
-          font-family: 'Tajawal';
-          src: url(data:font/woff2;base64,${fontBold}) format('woff2');
-          font-weight: 700;
-        }
-
-        /* ==========================================
-           PAGE
-        ========================================== */
-
-        @page {
-          size: Letter;
-          margin: 8mm;
-        }
-
-        * {
-          box-sizing: border-box;
-        }
-
-        html,
-        body {
-          margin: 0;
-          padding: 0;
-        }
-
-        body {
-          direction: rtl;
-          color: #26354a;
-          background: #ffffff;
-          font-family: 'Tajawal', sans-serif;
-          font-size: 11px;
-          line-height: 1.5;
-          -webkit-print-color-adjust: exact;
-          print-color-adjust: exact;
-        }
-
-        .document {
-            width: 100%;
-            min-height: 263.4mm;
-            display: flex;
-            flex-direction: column;
-            padding: 10px 40px;
-            background: #ffffff;
-            box-sizing: border-box;
-            }
-
-        /* ==========================================
-           HEADER
-        ========================================== */
-
-        .header {
-          direction: ltr;
-          display: grid;
-          grid-template-columns: 90px minmax(0, 1fr) 180px;
-          align-items: center;
-          width: 100%;
-          min-height: 104px;
-          padding: 8px 12px;
-          border: 1px solid #d6dce0;
-          background: #ffffff;
-          gap: 12px;
-          page-break-inside: avoid;
-        }
-
-        .qr-header {
-          direction: ltr;
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          text-align: center;
-        }
-
-        .qr-header img {
-          display: block;
-          width: 70px;
-          height: 70px;
-          object-fit: contain;
-        }
-
-        .qr-caption {
-          direction: ltr;
-          font-family: Arial, sans-serif;
-          font-size: 10px;
-          font-weight: 700;
-          letter-spacing: 1.5px;
-          margin-top: 3px;
-          color: #111111;
-        }
-
-        .heading {
-          direction: rtl;
-          display: flex;
-          justify-content: center;
-          align-items: center;
-          text-align: center;
-        }
-
-        .heading h1 {
-          font-family: 'Tajawal', sans-serif;
-          font-size: 16px;
-          font-weight: 700;
-          color: #111111;
-          line-height: 1.5;
-          margin: 0;
-        }
-
-         .brand-area {
-        direction: ltr;
-        display: flex;
-        align-items: center;
-        justify-content: flex-end;
-        min-width: 0;
-        }
-
-        .brand-logo {
-        display: block;
-        width: 160px;
-        max-height: 70px;
-        object-fit: contain;
-        margin:0px;
-        padding:15px;
-        object-position: right center;
-        }
-
-        /* ==========================================
-           INTRODUCTION
-        ========================================== */
-
-        .intro {
-          direction: rtl;
-          text-align: justify;
-          font-family: 'Tajawal', sans-serif;
-          font-size: 12px;
-          font-weight: 400;
-          line-height: 1.75;
-          color: #333333;
-          margin: 12px 1px 15px;
-          padding: 0;
-        }
-
-        /* ==========================================
-           CONTINUOUS ORIGINAL-STYLE TABLE GRID
-        ========================================== */
-
-        .permit-grid {
-          width: 100%;
-          direction: rtl;
-          table-layout: fixed;
-          border-collapse: collapse;
-          border-spacing: 0;
-          margin: 0;
-          padding: 0;
-          background: #ffffff;
-        }
-
-        .permit-grid col {
-          width: 25%;
-        }
-
-        .permit-grid td {
-          border: 1px solid #cfd5db;
-          padding: 6px 8px;
-          height: 32px;
-          vertical-align: middle;
-          font-family: 'Tajawal', sans-serif;
-          font-size: 11px;
-          line-height: 1.35;
-          overflow-wrap: anywhere;
-          text-align: right;
-          color: #26354a;
-        }
-
-        /* Full-width section heading rows */
-
-        .permit-grid tr.section-heading td {
-          height: 30px;
-          padding: 7px 6px;
-          text-align: center;
-          vertical-align: middle;
-          font-size: 12px;
-          font-weight: 700;
-          color: #111111;
-          background: #eceff1;
-        }
-
-        /* Field labels */
-
-        .permit-grid td.label {
-          background: #eceff1;
-          //font-weight: 700;
-          text-align: right;
-        }
-
-        /* Field values */
-
-        .permit-grid td.value {
-          background: #ffffff;
-          font-weight: 400;
-          text-align: right;
-        }
-
-        /* Numbers and dates */
-
-        .permit-grid td.ltr {
-          direction: ltr;
-          unicode-bidi: embed;
-          text-align: right;
-          font-family: Arial, sans-serif;
-          font-size: 10.5px;
-        }
-
-        /* Contract description and workplace rows */
-
-        .permit-grid td.description {
-          line-height: 1.45;
-          padding: 7px 9px;
-          vertical-align: middle;
-        }
-
-        /* ==========================================
-           WORKPASS ISSUE DATE AND STATUS
-        ========================================== */
-
-        .record-meta {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          gap: 12px;
-          border: 1px solid #cfd5db;
-          border-top: 0;
-          padding: 6px 8px;
-          font-size: 10px;
-          line-height: 1.4;
-        }
-
-        .record-meta strong {
-          font-weight: 700;
-        }
-
-        /* ==========================================
-           DECLARATIONS
-        ========================================== */
-
-        .declarations-section {
-          margin-top: 12px;
-          page-break-inside: avoid;
-        }
-
-        .declarations-heading {
-          text-align: center;
-          font-size: 12px;
-          font-weight: 700;
-          color: #222222;
-          margin: 0 0 8px;
-          padding: 0;
-        }
-
-        .declarations-intro {
-          font-size: 12px;
-          font-weight: 700;
-          line-height: 1.7;
-          margin: 0 0 8px;
-          text-align: right;
-        }
-
-        .declarations-list {
-          margin: 0;
-          padding-right: 18px;
-          padding-left: 0;
-          font-size: 12px;
-          line-height: 1.75;
-        }
-
-        .declarations-list li {
-          margin: 0 0 3px;
-          padding-right: 1px;
-        }
-
-        /* ==========================================
-           FOOTER
-        ========================================== */
-
-        .footer {
-            width: 100%;
-            margin-top: auto;
-            text-align: center;
-            padding-top: 8px;
-            font-size: 13px;
-            line-height: 1.65;
-            color: #555555;
-            flex-shrink: 0;
-            page-break-inside: avoid;
-            }
-
-        .footer strong {
-          display: block;
-          font-weight: 700;
-          color: #263342;
-        }
-        .qrcod{
-        font-size:9px;
-        margin:0px;
-        padding:0px;
-        }
-
-      </style>
-    </head>
-
-    <body>
-
-      <main class="document">
-
-        <!-- HEADER -->
-
-        <header class="header">
-
-          <div class="qr-header">
-            <img
-              src="${qr1}"
-              alt="ajeerhr public record QR"
-            />
-
-            <div class="qr-caption">
-              ${escapeHtml(permit.permitNumber)}
-            </div>
-            <p class="qrcod">امسح للتحقق</p>
-          </div>
-
-          <div class="heading">
-            <h1>تصريح أجير – تعاقد أجير</h1>
-          </div>
-
-          <div class="brand-area">
-            <img
-                class="brand-logo"
-                src="${workPassLogo1}"
-                alt="ajeerhr Logo"
-            />
-
-            <img
-                class="brand-logo"
-                src="${workPassLogo}"
-                alt="ajeer Logo"
-            />
-            </div>
-
-        </header>
-
-        <!-- INTRODUCTION -->
-
-        <div class="intro">
-        نشعركم أنه تم التعاقد من قبلنا كجهة مقدمة للخدمة مع الجهة المستفيدة من الخدمة حسب المعلومات المبينة أدناه، ولذلك تم تسجيل
-معلومات العقد لتكون بحوزة العامل لإثبات عدم مخالفته لنظام العمل ولتقديمها إلى من يهمه الأمر من الجهات المختصة عند طلبها
-للتحقق من صحة تواجده في مكان تقديم الخدمة
-        </div>
-
-        <!-- SINGLE CONTINUOUS TABLE -->
-
-        <table class="permit-grid">
-
-          <colgroup>
-            <col>
-            <col>
-            <col>
-            <col>
-          </colgroup>
-
-          <tbody>
-
-            <!-- EMPLOYEE DETAILS -->
-
-            <tr class="section-heading">
-              <td colspan="4">بيانات العامل</td>
-            </tr>
-
-            <tr>
-              <td class="label">اسم العامل</td>
-
-              <td class="value">
-                ${escapeHtml(permit.employeeName)}
-              </td>
-
-              <td class="label">المهنة</td>
-
-              <td class="value">
-                ${escapeHtml(permit.occupation)}
-              </td>
-            </tr>
-
-            <tr>
-              <td class="label">رقم الهوية / الإقامة</td>
-
-              <td class="value ltr">
-                ${escapeHtml(permit.iqamaNumber)}
-              </td>
-
-              <td class="label">الجنسية</td>
-
-              <td class="value">
-                ${escapeHtml(permit.nationality)}
-              </td>
-            </tr>
-
-            <!-- SERVICE PROVIDER DETAILS -->
-
-            <tr class="section-heading">
-              <td colspan="4">بيانات مقدم الخدمة</td>
-            </tr>
-
-            <tr>
-              <td class="label">
-                المنشأة المقدمة للخدمة
-              </td>
-
-              <td class="value">
-                ${escapeHtml(permit.providerName)}
-              </td>
-
-              <td class="label">
-                رقم المنشأة في وزارة الموارد البشرية والتنمية الاجتماعية
-              </td>
-
-              <td class="value ltr">
-                ${escapeHtml(permit.providerEstablishmentNo)}
-              </td>
-            </tr>
-
-            <!-- BENEFICIARY DETAILS -->
-
-            <tr class="section-heading">
-              <td colspan="4">بيانات المستفيد من الخدمة</td>
-            </tr>
-
-            <tr>
-              <td class="label">
-                المنشأة المستفيدة من الخدمة
-              </td>
-
-              <td class="value">
-                ${escapeHtml(permit.beneficiaryName)}
-              </td>
-
-              <td class="label">
-                رقم المنشأة في وزارة الموارد البشرية والتنمية الاجتماعية
-              </td>
-
-              <td class="value ltr">
-                ${escapeHtml(permit.beneficiaryEstablishmentNo)}
-              </td>
-            </tr>
-
-            <!-- PERMIT DETAILS -->
-
-            <tr class="section-heading">
-              <td colspan="4">بيانات التصريح</td>
-            </tr>
-
-            <!-- Contract description -->
-
-            <tr>
-              <td class="label">نبذة عن التعاقد</td>
-
-              <td class="value description" colspan="3">
-                ${escapeHtml(permit.contractSummary || '—')}
-              </td>
-            </tr>
-
-            <!-- Start and expiry dates -->
-
-            <tr>
-              <td class="label">تاريخ بداية التصريح</td>
-
-              <td class="value ltr">
-                ${formatDate(permit.startDate)}
-              </td>
-
-              <td class="label">تاريخ نهاية التصريح</td>
-
-              <td class="value ltr">
-                ${formatDate(permit.expiryDate)}
-              </td>
-            </tr>
-
-            <!-- Work locations -->
-
-            <tr>
-              <td class="label">مواقع العمل</td>
-
-              <td class="value description" colspan="3">
-                ${escapeHtml(permit.workLocations || '—')}
-              </td>
-            </tr>
-
-          </tbody>
-        </table>
-
-        <!-- ADDITIONAL WORKPASS INFORMATION -->
-
-        
-
-        <!-- DECLARATIONS -->
-
-        <section class="declarations-section">
-
-          <h2 class="declarations-heading">إقرارات</h2>
-
-          <p class="declarations-intro">
-
-          أقر أنا المنشأة المقدمة للخدمة والموضحة بياناتي أعلاه وأتعهد بـ:
-
-
-          </p>
-
-          <ul class="declarations-list">
-
-            <li>
-             إن العامل حامل هذا التصريح بحمله له يقر ويتعهد بأن البيانات المدونة فيه صحيحة على مسؤوليته الشخصية، وأنه يعمل لدى المنشأة
-ولحسابها، بموجب رخصة إقامة سارية المفعول. وأتحمل أي تبعات قانونية أو غرامات تترتب على خلاف المذكور أعلاه.
-
-            </li>
-
-            <li>
-              الالتزام والتقيد بأنظمة العمل والعمال وأي أنظمة و لوائح وقرارات أخرى ذات علاقة.
-
-            </li>
-
-            <li>
-              أن الموقع الإلكتروني الخاص بأجير أو القائمين عليه عبارة عن وسيط إلكتروني ما بين الباحثين عن العمل وأصحاب الأعمال فقط وبدون
-أي التزام قانوني أو غيره على القائمين على موقع أجير.
-
-            </li>
-
-            <li>
-              ً أي تعديل أو كشط في هذا التصريح يجعله لاغيا.
-            </li>
-
-          </ul>
-
-        </section>
-
-        <!-- FOOTER -->
-
-        <footer class="footer">
-
-            <section>
-           للتحقق من صحة هذا التصريح وسريان مفعوله بإمكانك زيارة موقع أجير (https://ajeerhr.com)
-            </section>
-         
-
-         * خدمة معتمدة من وزارة الموارد البشرية والتنمية الإجتماعية *
-
-
-        </footer>
-
-      </main>
-
-    </body>
-    </html>
-  `;
-
-  const browser = await puppeteer.launch({
-    headless: true,
+  const qrImage = Buffer.from(qrDataUrl.split(',')[1] ?? '', 'base64');
+
+  const doc = new PDFDocument({
+    size: 'LETTER',
+    margins: { top: 30, right: 30, bottom: 30, left: 30 },
+    bufferPages: false,
+    info: {
+      Title: `ajeerhr private record ${permit.permitNumber}`,
+      Author: 'ajeerhr',
+    },
   });
 
-  try {
-    const page = await browser.newPage();
+  doc.registerFont('Arabic', arabicFont);
 
-    await page.setContent(html, {
-      waitUntil: 'load',
-    });
+  const pageWidth = 612;
+  const pageHeight = 792;
+  const left = 55;
+  const right = pageWidth - 55;
+  const width = right - left;
 
-    await page.evaluate(async () => {
-      await document.fonts.ready;
-    });
+  /**
+   * Naskh's PDFKit adapter is intentionally single-line.
+   * x/y are the alignment anchor (right edge for right alignment,
+   * center point for center alignment, left edge for left alignment).
+   */
+  const drawText = (
+  value: unknown,
+  x: number,
+  y: number,
+  w: number,
+  size = 10,
+  bold = false,
+  color: string = COLORS.ink,
+  align: PdfTextAlign = 'right',
+): number => {
+  const text = String(value ?? '—');
 
-    const pdf = await page.pdf({
-      format: 'Letter',
-      printBackground: true,
-      preferCSSPageSize: true,
-      margin: {
-        top: '8mm',
-        right: '8mm',
-        bottom: '8mm',
-        left: '8mm',
-      },
-    });
+  doc.font('Arabic')
+    .fontSize(size)
+    .fillColor(color);
 
-    return Buffer.from(pdf);
+  // Naskh supports only left and right.
+  // Calculate the right anchor manually for centered text.
+  const textWidth = Math.min(doc.widthOfString(text), w);
 
-  } finally {
-    await browser.close();
+  let anchorX: number;
+  let naskhAlign: 'left' | 'right';
+
+  if (align === 'center') {
+    anchorX = x + (w + textWidth) / 2;
+    naskhAlign = 'right';
+  } else if (align === 'left') {
+    anchorX = x;
+    naskhAlign = 'left';
+  } else {
+    anchorX = x + w;
+    naskhAlign = 'right';
   }
+
+  const offsets = bold
+    ? [-0.25, 0, 0.25]
+    : [0];
+
+  let paintedWidth = 0;
+
+  for (const offset of offsets) {
+    const currentWidth = drawNaskhText(
+      doc,
+      text,
+      anchorX + offset,
+      y,
+      {
+        align: naskhAlign,
+      },
+    );
+
+    if (paintedWidth === 0) {
+      paintedWidth = currentWidth;
+    }
+  }
+
+  return paintedWidth;
+
+};
+
+  /**
+   * Greedy word wrapping for Naskh's single-line renderer.
+   * PDFKit's widthOfString is used for line measurement with the
+   * registered Arabic font; the actual painting is done by Naskh.
+   */
+  const wrapText = (value: unknown, maxWidth: number, size: number): string[] => {
+    const text = String(value ?? '—').trim();
+    if (!text) return ['—'];
+
+    doc.font('Arabic').fontSize(size);
+
+    const output: string[] = [];
+    const paragraphs = text.split(/\r?\n/);
+
+    for (const paragraph of paragraphs) {
+      const words = paragraph.trim().split(/\s+/).filter(Boolean);
+      if (words.length === 0) {
+        output.push('');
+        continue;
+      }
+
+      let line = '';
+
+      for (const word of words) {
+        const candidate = line ? `${line} ${word}` : word;
+
+        if (!line || doc.widthOfString(candidate) <= maxWidth) {
+          line = candidate;
+        } else {
+          output.push(line);
+          line = word;
+        }
+      }
+
+      if (line) output.push(line);
+    }
+
+    return output.length ? output : ['—'];
+  };
+
+  const drawWrappedText = (
+    value: unknown,
+    x: number,
+    y: number,
+    w: number,
+    size = 9,
+    color: string = COLORS.ink,
+    align: PdfTextAlign = 'right',
+    lineHeight = size * 1.55,
+  ): number => {
+    const lines = wrapText(value, w, size);
+
+    lines.forEach((line, index) => {
+      drawText(
+        line,
+        x,
+        y + index * lineHeight,
+        w,
+        size,
+        false,
+        color,
+        align,
+      );
+    });
+
+    return lines.length * lineHeight;
+  };
+
+  const drawCell = (
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    value: unknown,
+    shaded = false,
+    size = 9,
+    bold = false,
+    align: PdfTextAlign = 'right',
+    renderValue = true,
+  ): void => {
+    doc.save()
+      .rect(x, y, w, h)
+      .fillAndStroke(shaded ? COLORS.fill : COLORS.white, COLORS.border)
+      .restore();
+
+    if (!renderValue) return;
+
+    const paddingX = 5;
+    const paddingY = 4;
+    const contentWidth = Math.max(8, w - paddingX * 2);
+    const lines = wrapText(value, contentWidth, size);
+    const lineHeight = size * 1.35;
+    const blockHeight = lines.length * lineHeight;
+    const startY = y + Math.max(paddingY, (h - blockHeight) / 2);
+
+    lines.forEach((line, index) => {
+      drawText(
+        line,
+        x + paddingX,
+        startY + index * lineHeight,
+        contentWidth,
+        size,
+        bold,
+        COLORS.ink,
+        align,
+      );
+    });
+  };
+
+  const section = (label: string, y: number): number => {
+    drawCell(left, y, width, 25, label, true, 10, true, 'center',true);
+    return y + 25;
+  };
+
+  // Header: business branding and QR verification.
+  // This is a private WorkPass record, not a government-issued permit.
+  doc.rect(left, 30, width, 92)
+    .lineWidth(0.8)
+    .strokeColor(COLORS.border)
+    .stroke();
+
+  doc.image(qrImage, left + 12, 38, { fit: [64, 64] });
+
+  doc.font('Helvetica-Bold')
+    .fontSize(8)
+    .fillColor('#111111')
+    .text(permit.permitNumber, left + 3, 104, {
+      width: 82,
+      align: 'center',
+    });
+
+    drawText(
+    'امسح للتحقق',
+    left+27,
+    108,
+    width - 240,
+    6.5,
+    true,
+    COLORS.ink,
+    'left',
+  );
+
+  // Header dimensions
+const headerTop = 30;
+const headerHeight = 92;
+
+// First logo — left position within the logo group
+doc.image(companyLogo, right - 180, headerTop + (headerHeight - 42) / 2, {
+  fit: [72, 30],
+  align: 'right',
+  valign: 'center',
+});
+
+// Second logo — right position within the logo group
+doc.image(companyLogo1, right - 96, headerTop + (headerHeight - 50) / 2, {
+  fit: [90, 42],
+  align: 'right',
+  valign: 'center',
+});
+
+    drawText(
+      'تصريح أجير - تعاقد أجير',
+      left + 100,
+      57,
+      width - 260,
+      17,
+      true,
+      COLORS.ink,
+      'center',
+    );
+
+
+  let y = 163;
+
+  const introHeight = drawWrappedText(
+    'نشعركم أنه تم التعاقد من قبلنا كجهة مقدمة للخدمة مع الجهة المستفيدة من الخدمة حسب المعلومات المبينة أدناه، ولذلك تم تسجيل معلومات العقد لتكون بحوزة العامل لإثبات عدم مخالفته لنظام العمل ولتقديمها إلى من يهمه الأمر من الجهات المختصة عند طلبها للتحقق من صحة تواجده في مكان تقديم الخدمة',
+    left + 2,
+    y-15,
+    width - 4,
+    9.1,
+    COLORS.ink,
+    'right',
+    14,
+  );
+  y += introHeight + 8;
+
+  const col: number[] = [
+    width * 0.25,
+    width * 0.25,
+    width * 0.25,
+    width * 0.25,
+  ];
+
+  const row = (
+    items: Array<{
+      value: unknown;
+      label?: boolean;
+      ltr?: boolean;
+      span?: number;
+    }>,
+    minHeight = 24,
+  ): void => {
+    // Logical first cell begins at the right edge (RTL table).
+    let rightEdge = right;
+
+    const layout = items.map((item) => {
+      const span = Math.max(1, Math.min(item.span ?? 1, col.length));
+      const cellWidth = col.slice(0, span)
+        .reduce((total, currentWidth) => total + currentWidth, 0);
+      const cellX = rightEdge - cellWidth;
+      rightEdge = cellX;
+
+      const fontSize = item.label ? 9 : 9;
+      const lineCount = item.ltr
+        ? 1
+        : wrapText(item.value, Math.max(8, cellWidth - 10), fontSize).length;
+      const lineHeight = fontSize * 1.35;
+
+      return {
+        item,
+        cellX,
+        cellWidth,
+        fontSize,
+        requiredHeight: lineCount * lineHeight + 10,
+      };
+    });
+
+    const rowHeight = Math.max(
+      minHeight,
+      ...layout.map((cell) => cell.requiredHeight),
+    );
+
+    for (const cell of layout) {
+      const { item, cellX, cellWidth, fontSize } = cell;
+
+      drawCell(
+        cellX,
+        y,
+        cellWidth,
+        rowHeight,
+        item.value,
+        !!item.label, // Keep grey background
+        fontSize,
+        false,        // Normal font weight
+        'right',
+        !item.ltr,
+      );
+
+      if (item.ltr) {
+        doc.font('Helvetica')
+          .fontSize(8)
+          .fillColor(COLORS.ink)
+          .text(String(item.value ?? '—'), cellX + 5, y + (rowHeight - 8) / 2, {
+            width: cellWidth - 10,
+            align: 'right',
+            lineBreak: false,
+          });
+      }
+    }
+
+    y += rowHeight;
+  };
+
+  y = section('بيانات العامل', y);
+  row([
+    { value: 'اسم العامل', label: true },
+    { value: permit.employeeName },
+    { value: 'المهنة', label: true },
+    { value: permit.occupation },
+  ]);
+
+  row([
+    { value: 'رقم الهوية / الإقامة', label: true },
+    { value: permit.iqamaNumber, ltr: true },
+    { value: 'الجنسية', label: true },
+    { value: permit.nationality },
+  ]);
+
+  y = section('بيانات مقدم الخدمة', y);
+  row([
+    { value: 'المنشأة المقدمة للخدمة', label: true },
+    { value: permit.providerName },
+    { value: 'رقم المنشأة في وزارة الموارد البشرية و التنمية الإجتماعية', label: true },
+    { value: permit.providerEstablishmentNo, ltr: true },
+  ], 42);
+
+  y = section('بيانات المستفيد من الخدمة', y);
+  row([
+    { value: 'المنشأة المستفيدة من الخدمة', label: true },
+    { value: permit.beneficiaryName },
+    { value: 'رقم المنشأة في وزارة الموارد البشرية و التنمية الإجتماعية', label: true },
+    { value: permit.beneficiaryEstablishmentNo, ltr: true },
+  ], 42);
+
+  y = section('بيانات التصريح', y);
+  row([
+    { value: 'نبذة عن التعاقد', label: true },
+    { value: permit.contractSummary || '—', span: 3 },
+  ], 43);
+
+  row([
+    { value: 'تاريخ بداية التصريح', label: true },
+    { value: formatDate(permit.startDate), ltr: true },
+    { value: 'تاريخ نهاية التصريح', label: true },
+    { value: formatDate(permit.expiryDate), ltr: true },
+  ]);
+
+  row([
+    { value: 'مواقع العمل', label: true },
+    { value: permit.workLocations || '—', span: 3 },
+  ], 43);
+
+  // Issue date and record status.
+  const metaHeight = 25;
+
+  y += metaHeight + 13;
+
+  drawText('إقرارات', left, y-35, width, 10, true, COLORS.ink, 'center');
+  y += 20;
+
+  const declarations = [
+    ' إن العامل حامل هذا التصريح بحمله له يقر ويتعهد بأن البيانات المدونة فيه صحيحة على مسؤوليته الشخصية، وأنه يعمل لدى المنشأة ولحسابها، بموجب رخصة إقامة سارية المفعول. وأتحمل أي تبعات قانونية أو غرامات تترتب على خلاف المذكور أعلاه.',
+    ' الالتزام والتقيد بأنظمة العمل والعمال وأي أنظمة و لوائح وقرارات أخرى ذات علاقة.',
+    ' أن الموقع الإلكتروني الخاص بأجير أو القائمين عليه عبارة عن وسيط إلكتروني ما بين الباحثين عن العمل وأصحاب الأعمال فقط وبدون أي التزام قانوني أو غيره على القائمين على موقع أجير.',
+    ' ً أي تعديل أو كشط في هذا التصريح يجعله لاغيا.',
+  ];
+
+  for (const declaration of declarations) {
+    const declarationHeight = drawWrappedText(
+      `• ${declaration}`,
+      left + 4,
+      y-35,
+      width - 8,
+      9.1,
+      COLORS.ink,
+      'right',
+      12,
+    );
+    y += declarationHeight + 4;
+  }
+
+  // Footer. Keep it below declarations with a safe page-bottom margin.
+  const footerY = Math.min(Math.max(y + 38, 700), pageHeight - 48);
+
+  drawText(
+    'للتحقق من صحة هذا التصريح وسريان مفعوله بإمكانك زيارة موقع أجير (https://ajeerhr.com)',
+    left,
+    footerY,
+    width,
+    9,
+    false,
+    COLORS.muted,
+    'center',
+  );
+
+  drawText(
+    '* خدمة معتمدة من وزارة الموارد البشرية والتنمية الإجتماعية *',
+    left,
+    footerY+14,
+    width,
+    9,
+    false,
+    COLORS.muted,
+    'center',
+  );
+
+
+  return collectPdf(doc);
 }
