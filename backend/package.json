@@ -1,18 +1,17 @@
+
 {
   "name": "backend",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
-  "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "contract:emit": "prisma contract emit",
-    "dev": "tsx watch src/server.ts",
-    "admin:create": "tsx src/scripts/create-admin.ts"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "description": "WorkPass Express backend",
+  "main": "dist/server.js",
   "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/server.js",
+    "admin:create": "tsx src/scripts/create-admin.ts",
+    "contract:emit": "prisma contract emit"
+  },
   "dependencies": {
     "@fontsource/tajawal": "^5.3.0",
     "@prisma/orm-postgres": "^8.0.0-rc.25",

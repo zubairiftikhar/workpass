@@ -6,22 +6,73 @@ import cors from 'cors';
 import helmet from 'helmet';
 import session from 'express-session';
 import connectPgSimple from 'connect-pg-simple';
-import { createPermitRoutes } from './routes/permits.js';
-import { createPublicPermitRoutes } from './routes/public-permits.js';
 import bcrypt from 'bcrypt';
 import { Pool } from 'pg';
 
+import { existsSync } from 'node:fs';
+import { dirname, resolve, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { createPermitRoutes } from './routes/permits.js';
+import { createPublicPermitRoutes } from './routes/public-permits.js';
+
 const app = express();
 
-const PORT = Number(process.env.PORT || 5000);
-const FRONTEND_URL =
-  process.env.FRONTEND_URL || 'http://localhost:5173';
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 
+const PORT = Number(
+  process.env.PORT || (IS_PRODUCTION ? 3000 : 5000)
+);
+
+const APP_BASE_URL = (
+  process.env.APP_BASE_URL || 'http://localhost:5173'
+).replace(/\/+$/, '');
+
+const FRONTEND_URL = (
+  process.env.FRONTEND_URL || APP_BASE_URL
+).replace(/\/+$/, '');
+
+const DATABASE_URL = process.env.DATABASE_URL;
+const SESSION_SECRET = process.env.SESSION_SECRET;
+
+if (!DATABASE_URL) {
+  throw new Error('DATABASE_URL environment variable is required');
+}
+
+if (!SESSION_SECRET) {
+  throw new Error('SESSION_SECRET environment variable is required');
+}
+
+// Resolve frontend build directory relative to this compiled file.
+// backend/dist/server.js -> WorkPass/frontend/dist
+const currentFile = fileURLToPath(import.meta.url);
+const currentDirectory = dirname(currentFile);
+
+const frontendDistPath = resolve(
+  currentDirectory,
+  '../../frontend/dist'
+);
+
+const frontendIndexPath = join(
+  frontendDistPath,
+  'index.html'
+);
+
+// PostgreSQL connection.
 const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
+  connectionString: DATABASE_URL,
+  max: 10,
+  connectionTimeoutMillis: 10000,
+});
+
+pool.on('error', (error) => {
+  console.error('Unexpected PostgreSQL pool error:', error);
 });
 
 const PgSession = connectPgSimple(session);
+
+// Trust Enhance's HTTPS reverse proxy.
+app.set('trust proxy', 1);
 
 app.use(helmet());
 
@@ -32,8 +83,9 @@ app.use(
   })
 );
 
-app.use(express.json());
+app.use(express.json({ limit: '2mb' }));
 
+// Persistent PostgreSQL sessions.
 app.use(
   session({
     store: new PgSession({
@@ -41,22 +93,43 @@ app.use(
       tableName: 'user_sessions',
       createTableIfMissing: true,
     }),
-    secret: process.env.SESSION_SECRET!,
+
+    secret: SESSION_SECRET,
     resave: false,
     saveUninitialized: false,
+
     cookie: {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
+      secure: IS_PRODUCTION,
       sameSite: 'lax',
       maxAge: 8 * 60 * 60 * 1000,
     },
   })
 );
-app.use('/api/public/permits', createPublicPermitRoutes(pool));
 
-app.use('/api/permits', createPermitRoutes(pool));
+// ==========================================
+// PUBLIC PERMIT VERIFICATION
+// No admin login required.
+// ==========================================
 
-// Health check
+app.use(
+  '/api/public/permits',
+  createPublicPermitRoutes(pool)
+);
+
+// ==========================================
+// ADMIN PERMIT ROUTES
+// ==========================================
+
+app.use(
+  '/api/permits',
+  createPermitRoutes(pool)
+);
+
+// ==========================================
+// HEALTH CHECK
+// ==========================================
+
 app.get('/api/health', async (_req, res) => {
   try {
     await pool.query('SELECT 1');
@@ -66,8 +139,9 @@ app.get('/api/health', async (_req, res) => {
       message: 'WorkPass API is running',
       database: 'connected',
     });
+
   } catch (error) {
-    console.error(error);
+    console.error('Health check error:', error);
 
     res.status(503).json({
       success: false,
@@ -77,10 +151,16 @@ app.get('/api/health', async (_req, res) => {
   }
 });
 
-// Admin login
+// ==========================================
+// ADMIN LOGIN
+// ==========================================
+
 app.post('/api/auth/login', async (req, res) => {
   try {
-    const email = String(req.body.email || '').trim().toLowerCase();
+    const email = String(req.body.email || '')
+      .trim()
+      .toLowerCase();
+
     const password = String(req.body.password || '');
 
     if (!email || !password) {
@@ -91,13 +171,18 @@ app.post('/api/auth/login', async (req, res) => {
     }
 
     const result = await pool.query(
-      'SELECT id, email, name, "passwordHash" FROM "User" WHERE email = $1',
+      `SELECT id, email, name, "passwordHash"
+       FROM "User"
+       WHERE email = $1`,
       [email]
     );
 
     const admin = result.rows[0];
 
-    if (!admin || !(await bcrypt.compare(password, admin.passwordHash))) {
+    if (
+      !admin ||
+      !(await bcrypt.compare(password, admin.passwordHash))
+    ) {
       return res.status(401).json({
         success: false,
         message: 'Invalid email or password',
@@ -106,7 +191,8 @@ app.post('/api/auth/login', async (req, res) => {
 
     req.session.regenerate((error) => {
       if (error) {
-        console.error(error);
+        console.error('Session regeneration error:', error);
+
         return res.status(500).json({
           success: false,
           message: 'Unable to create session',
@@ -117,7 +203,8 @@ app.post('/api/auth/login', async (req, res) => {
 
       req.session.save((saveError) => {
         if (saveError) {
-          console.error(saveError);
+          console.error('Session save error:', saveError);
+
           return res.status(500).json({
             success: false,
             message: 'Unable to save session',
@@ -135,17 +222,21 @@ app.post('/api/auth/login', async (req, res) => {
         });
       });
     });
+
   } catch (error) {
     console.error('Login error:', error);
 
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: 'Login failed',
     });
   }
 });
 
-// Current admin session
+// ==========================================
+// CURRENT ADMIN SESSION
+// ==========================================
+
 app.get('/api/auth/me', async (req, res) => {
   if (!req.session.userId) {
     return res.status(401).json({
@@ -156,7 +247,9 @@ app.get('/api/auth/me', async (req, res) => {
 
   try {
     const result = await pool.query(
-      'SELECT id, email, name FROM "User" WHERE id = $1',
+      `SELECT id, email, name
+       FROM "User"
+       WHERE id = $1`,
       [req.session.userId]
     );
 
@@ -173,8 +266,9 @@ app.get('/api/auth/me', async (req, res) => {
       success: true,
       user: admin,
     });
+
   } catch (error) {
-    console.error(error);
+    console.error('Session verification error:', error);
 
     return res.status(500).json({
       success: false,
@@ -183,11 +277,14 @@ app.get('/api/auth/me', async (req, res) => {
   }
 });
 
-// Admin logout
+// ==========================================
+// ADMIN LOGOUT
+// ==========================================
+
 app.post('/api/auth/logout', (req, res) => {
   req.session.destroy((error) => {
     if (error) {
-      console.error(error);
+      console.error('Logout error:', error);
 
       return res.status(500).json({
         success: false,
@@ -204,6 +301,68 @@ app.post('/api/auth/logout', (req, res) => {
   });
 });
 
-app.listen(PORT, () => {
-  console.log(`WorkPass API running at http://localhost:${PORT}`);
+// ==========================================
+// SERVE REACT PRODUCTION BUILD
+// ==========================================
+
+if (
+  existsSync(frontendDistPath) &&
+  existsSync(frontendIndexPath)
+) {
+  console.log(
+    `Serving React application from: ${frontendDistPath}`
+  );
+
+  app.use(
+    express.static(frontendDistPath, {
+      index: false,
+    })
+  );
+
+  // React Router fallback.
+  // API URLs are deliberately excluded.
+  app.get(
+    /^(?!\/api(?:\/|$)).*/,
+    (req, res, next) => {
+      if (!req.accepts('html')) {
+        return next();
+      }
+
+      return res.sendFile(frontendIndexPath);
+    }
+  );
+
+} else {
+  console.warn(
+    `React build not found at: ${frontendDistPath}`
+  );
+
+  app.get('/', (_req, res) => {
+    return res.status(503).send(
+      'WorkPass frontend build is not available.'
+    );
+  });
+}
+
+// ==========================================
+// START SERVER
+// ==========================================
+
+const server = app.listen(PORT, '0.0.0.0', () => {
+  console.log(`WorkPass server listening on port ${PORT}`);
+  console.log(`Production mode: ${IS_PRODUCTION}`);
 });
+
+// Graceful shutdown.
+function shutdown() {
+  console.log('Shutting down WorkPass...');
+
+  server.close(() => {
+    void pool.end().finally(() => {
+      process.exit(0);
+    });
+  });
+}
+
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);

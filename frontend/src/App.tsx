@@ -263,16 +263,6 @@ function Dashboard({
   );
 }
 
-function ComingSoon({ title }: { title: string }) {
-  return (
-    <div className="dashboard-content">
-      <h1>{title}</h1>
-      <p>This screen is the next development milestone.</p>
-      <Link to="/" className="back-link">← Back to dashboard</Link>
-    </div>
-  );
-}
-
 function AppContent() {
   const [user, setUser] = useState<AdminUser | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
