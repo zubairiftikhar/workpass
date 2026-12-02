@@ -88,19 +88,24 @@ export function createPermitRoutes(pool: Pool) {
       await client.query('BEGIN');
 
       // Generate sequential permit reference.
-      // Create the new permit sequence only once.
-        await client.query(`
-        CREATE SEQUENCE IF NOT EXISTS workpass_permit_seq_v2`);
+      // The production migration sets the next value after renumbering all
+      // existing permits. START WITH also protects a fresh database from
+      // accidentally beginning again at TA0000001.
+      const permitSequenceStart = 8903000;
 
-        const sequence = await client.query(
-        `SELECT nextval('workpass_permit_seq_v2') AS value`);
+      await client.query(`
+        CREATE SEQUENCE IF NOT EXISTS workpass_permit_seq_v2
+        START WITH ${permitSequenceStart}
+        INCREMENT BY 1
+      `);
 
-        // Format: T + Alphabet + 7-digit sequence
-        const alphabet = 'A';
+      const sequence = await client.query(
+        `SELECT nextval('workpass_permit_seq_v2') AS value`
+      );
 
-        const serialNumber = String(sequence.rows[0].value).padStart(7, '0');
-
-        const permitNumber = `T${alphabet}${serialNumber}`;
+      // Format: TA + 7-digit sequence (for example, TA8903000).
+      const serialNumber = String(sequence.rows[0].value).padStart(7, '0');
+      const permitNumber = `TA${serialNumber}`;
 
       // ==========================================
       // EMPLOYEE
