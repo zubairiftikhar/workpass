@@ -7,6 +7,8 @@ import {
   Navigate,
   useNavigate,
   Link,
+  useLocation,
+  useParams,
 } from 'react-router-dom';
 import {
   ShieldCheck,
@@ -24,6 +26,7 @@ import axios from 'axios';
 import api from './lib/api';
 import SearchPermits from './pages/SearchPermits';
 import RegisterPermit from './pages/RegisterPermit';
+import PublicPermitVerification from './pages/PublicPermitVerification';
 import './App.css';
 
 interface AdminUser {
@@ -338,10 +341,42 @@ function AppContent() {
   );
 }
 
+function PublicPermitRoute() {
+  const { token } = useParams<{ token: string }>();
+
+  if (!token) {
+    return <div>Invalid verification link.</div>;
+  }
+
+  return <PublicPermitVerification token={token} />;
+}
+
+function AppRouter() {
+  const location = useLocation();
+
+  // Public QR verification bypasses administrator authentication.
+  if (location.pathname.startsWith('/verify/')) {
+    return (
+      <Routes>
+        <Route
+          path="/verify/:token"
+          element={<PublicPermitRoute />}
+        />
+        <Route
+          path="*"
+          element={<Navigate to="/login" replace />}
+        />
+      </Routes>
+    );
+  }
+
+  return <AppContent />;
+}
+
 function App() {
   return (
     <BrowserRouter>
-      <AppContent />
+      <AppRouter />
     </BrowserRouter>
   );
 }

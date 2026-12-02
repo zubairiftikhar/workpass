@@ -1,0 +1,265 @@
+* {
+  box-sizing: border-box;
+}
+
+.wpv-page {
+  min-height: 100vh;
+  padding: 6px 20px 34px;
+  background: #efedff;
+  color: #30343a;
+  font-family: Tahoma, Arial, sans-serif;
+}
+
+.wpv-shell {
+  width: min(100%, 1600px);
+  margin: 0 auto;
+}
+
+.wpv-hero {
+  min-height: 112px;
+  margin: 18px 0 20px;
+  padding: 27px 24px;
+  border-radius: 16px 16px 0 0;
+  background: linear-gradient(105deg, #f0f2f8 0%, #ffffff 100%);
+  text-align: center;
+}
+
+.wpv-brand {
+  display: none;
+}
+
+.wpv-hero h1 {
+  margin: 0;
+  color: #30343a;
+  font-size: clamp(22px, 3vw, 30px);
+  font-weight: 700;
+  line-height: 1.55;
+}
+
+.wpv-hero p {
+  margin: 5px 0 0;
+  color: #747b82;
+  font-size: 14px;
+}
+
+.wpv-card,
+.wpv-state-card {
+  margin: 0 12px 20px;
+  padding: 25px 24px 12px;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 5px 18px rgba(43, 49, 83, 0.035);
+}
+
+.wpv-section-title {
+  margin: 0 0 5px;
+  padding: 0 0 17px;
+  border-bottom: 2px solid #dedede;
+  color: #30343a;
+  font-size: clamp(19px, 2.2vw, 23px);
+  font-weight: 700;
+  line-height: 1.5;
+  text-align: start;
+}
+
+.wpv-field {
+  padding: 22px 0 18px;
+  border-bottom: 1px solid #f0f0f0;
+  text-align: start;
+}
+
+/* Arabic language: align ALL labels and values to the right */
+.wpv-arabic .wpv-field {
+  text-align: right;
+}
+
+/* English language: align ALL labels and values to the left */
+.wpv-english .wpv-field {
+  text-align: left;
+}
+
+.wpv-field:last-child {
+  border-bottom: 0;
+}
+
+.wpv-field-label {
+  margin-bottom: 10px;
+  color: #778087;
+  font-size: clamp(16px, 1.8vw, 19px);
+  line-height: 1.55;
+  font-weight: 600;
+}
+
+.wpv-field-value {
+  color: #353535;
+  font-size: clamp(17px, 2vw, 21px);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.wpv-ltr {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.wpv-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 7px 19px;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 16px;
+  line-height: 1.4;
+  font-weight: 700;
+}
+
+.wpv-status-active {
+  background: #2cc878;
+}
+
+.wpv-status-expired {
+  background: #d9534f;
+}
+
+.wpv-status-pending {
+  background: #e4a52b;
+}
+
+.wpv-copy-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: calc(100% - 24px);
+  min-height: 78px;
+  margin: 24px auto 32px;
+  padding: 18px 24px;
+  border: 0;
+  border-radius: 18px;
+  background: #293d70;
+  color: #fff;
+  font-family: inherit;
+  font-size: clamp(19px, 2.4vw, 24px);
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 6px 14px rgba(41, 61, 112, 0.13);
+}
+
+.wpv-copy-button:hover {
+  background: #22345f;
+}
+
+.wpv-copy-button:focus-visible,
+.wpv-language-button:focus-visible {
+  outline: 3px solid #8ea7ff;
+  outline-offset: 3px;
+}
+
+.wpv-copy-icon {
+  font-size: 25px;
+  line-height: 1;
+}
+
+.wpv-footer {
+  margin-top: 42px;
+  padding: 34px 18px 28px;
+  background: #fff;
+  color: #7c8288;
+  text-align: center;
+}
+
+.wpv-footer-brand {
+  margin-bottom: 13px;
+  color: #293d70;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.wpv-footer p {
+  max-width: 850px;
+  margin: 0 auto 18px;
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+.wpv-language-button {
+  padding: 7px 12px;
+  border: 0;
+  background: transparent;
+  color: #30343a;
+  font-family: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.wpv-language-button span {
+  margin-inline-start: 8px;
+  color: #2c9fd5;
+}
+
+.wpv-state-card {
+  margin-top: 36px;
+  padding: 36px;
+  text-align: center;
+  font-size: 17px;
+}
+
+.wpv-error {
+  border: 1px solid #f0c6c6;
+  color: #9c2727;
+}
+
+@media (max-width: 640px) {
+  .wpv-page {
+    padding: 4px 8px 24px;
+  }
+
+  .wpv-hero {
+    min-height: 92px;
+    margin: 10px 0 14px;
+    padding: 22px 14px;
+    border-radius: 12px 12px 0 0;
+  }
+
+  .wpv-card,
+  .wpv-state-card {
+    margin: 0 5px 14px;
+    padding: 20px 17px 10px;
+    border-radius: 17px;
+  }
+
+  .wpv-section-title {
+    padding-bottom: 13px;
+    font-size: 20px;
+  }
+
+  .wpv-field {
+    padding: 18px 0 15px;
+  }
+
+  .wpv-field-label {
+    margin-bottom: 8px;
+    font-size: 16px;
+  }
+
+  .wpv-field-value {
+    font-size: 18px;
+  }
+
+  .wpv-copy-button {
+    width: calc(100% - 10px);
+    min-height: 68px;
+    margin: 20px auto 26px;
+    border-radius: 15px;
+    font-size: 19px;
+  }
+
+  .wpv-footer {
+    margin-top: 30px;
+    padding: 26px 14px 22px;
+  }
+}
