@@ -81,7 +81,7 @@ const translations = {
     copied: 'Page link copied',
     loading: 'Loading permit information...',
     errorTitle: 'Unable to verify permit',
-    footer: 'https://ajeerhr.com',
+    footer: '© هـ ١٤٤٦ / أُجْرِ لحُلول الموارد البشرية',
     switchLanguage: 'العربية',
   },
 } as const;
@@ -291,8 +291,22 @@ export default function PublicPermitVerification({ token }: Props) {
         </button>
 
         <footer className="wpv-footer">
-          <div className="wpv-footer-brand">ajeerhr</div>
-          <p>{t.footer}</p>
+          {/* <div className="wpv-footer-brand">ajeerhr</div> */}
+          <img
+            className="wpv-footer-top-image"
+            src="/images/logo-ajeer.png"
+            alt=""
+            aria-hidden="true"
+          />
+
+          <ul className="wpv-footer-links" dir="rtl" aria-label="معلومات الموقع">
+            <li>سياسات الخصوصية</li>
+            <li>الشروط والأحكام</li>
+          </ul>
+
+          {/* KEEP YOUR EXISTING ENGLISH LANGUAGE SELECTOR HERE, UNCHANGED */}
+
+          <p>© هـ ١٤٤٦ / أُجْرِ لحُلول الموارد البشرية</p>
           <button
             className="wpv-language-button"
             type="button"
@@ -300,6 +314,14 @@ export default function PublicPermitVerification({ token }: Props) {
           >
             {t.switchLanguage} <span aria-hidden="true">◎</span>
           </button>
+          
+          <img
+            className="wpv-footer-bottom-image"
+            src="/images/ministry-logo.png"
+            alt=""
+            aria-hidden="true"
+          />
+
         </footer>
       </div>
     </main>
