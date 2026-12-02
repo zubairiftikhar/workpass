@@ -291,7 +291,7 @@ export default function PublicPermitVerification({ token }: Props) {
         </button>
 
         <footer className="wpv-footer">
-          <div className="wpv-footer-brand">WorkPass</div>
+          <div className="wpv-footer-brand">ajeerhr</div>
           <p>{t.footer}</p>
           <button
             className="wpv-language-button"
